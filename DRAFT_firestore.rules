@@ -1,0 +1,475 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'ankitdhabhai052@gmail.com' ||
+        request.auth.token.email == 'ankitbhadhana6@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidEnquiry(data) {
+      return data.keys().hasAll([
+          'fullName', 'businessName', 'email', 'phone',
+          'websiteType', 'requiredServices', 'budget', 'projectDetails', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'fullName', 'businessName', 'email', 'phone',
+          'websiteType', 'requiredServices', 'budget', 'projectDetails', 'status',
+          'adminNotes', 'emailNotified', 'convertedClientId', 'convertedProjectId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25
+        && data.phone.matches('^[0-9+\\-\\s()]{7,25}$')
+        && data.websiteType is string && data.websiteType.size() >= 2 && data.websiteType.size() <= 80
+        && data.requiredServices is list && data.requiredServices.size() >= 1 && data.requiredServices.size() <= 12
+        && data.requiredServices[0] is string && data.requiredServices[0].size() <= 100
+        && data.budget is string && data.budget in [
+          '₹10,000 – ₹15,000',
+          '₹15,000 – ₹25,000',
+          '₹25,000 – ₹50,000',
+          '₹50,000+'
+        ]
+        && data.projectDetails is string && data.projectDetails.size() >= 10 && data.projectDetails.size() <= 2000
+        && data.status is string && data.status in ['New', 'Contacted', 'In Discussion', 'Completed', 'Converted', 'Rejected']
+        && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000))
+        && (!('emailNotified' in data) || data.emailNotified is bool)
+        && (!('convertedClientId' in data) || (data.convertedClientId is string && data.convertedClientId.size() <= 128))
+        && (!('convertedProjectId' in data) || (data.convertedProjectId is string && data.convertedProjectId.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLegacyInquiry(data) {
+      return data.keys().hasAll([
+          'fullName', 'businessName', 'email', 'phone',
+          'websiteType', 'budget', 'projectDetails', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'fullName', 'businessName', 'email', 'phone',
+          'websiteType', 'budget', 'projectDetails', 'status',
+          'adminNotes', 'convertedClientId', 'convertedProjectId', 'createdAt', 'updatedAt'
+        ])
+        && data.fullName is string && data.fullName.size() <= 100
+        && data.status in ['new', 'contacted', 'quoted', 'archived']
+        && (!('convertedClientId' in data) || (data.convertedClientId is string && data.convertedClientId.size() <= 128))
+        && (!('convertedProjectId' in data) || (data.convertedProjectId is string && data.convertedProjectId.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll([
+          'fullName', 'businessName', 'email', 'phone', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fullName', 'businessName', 'email', 'phone', 'city', 'notes', 'sourceEnquiryId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25
+        && data.phone.matches('^[0-9+\\-\\s()]{7,25}$')
+        && (!('city' in data) || (data.city is string && data.city.size() <= 100))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('sourceEnquiryId' in data) || (data.sourceEnquiryId is string && data.sourceEnquiryId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'clientId', 'clientName', 'businessName', 'title', 'websiteType',
+          'status', 'stage', 'agreedAmountInr', 'startDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'clientId', 'clientName', 'businessName', 'title', 'websiteType',
+          'status', 'stage', 'agreedAmountInr', 'startDate', 'deadlineDate',
+          'liveUrl', 'notes', 'sourceEnquiryId', 'createdAt', 'updatedAt'
+        ])
+        && data.clientId is string && isValidId(data.clientId)
+        && exists(/databases/$(database)/documents/clients/$(data.clientId))
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 120
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.websiteType is string && data.websiteType.size() >= 2 && data.websiteType.size() <= 80
+        && data.status is string && data.status in ['Confirmed', 'Active', 'Completed', 'Cancelled']
+        && data.stage is string && data.stage in ['Discovery', 'Planning', 'Design', 'Development', 'Testing', 'Launched']
+        && data.agreedAmountInr is int && data.agreedAmountInr >= 0 && data.agreedAmountInr <= 100000000
+        && data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 30
+        && (!('deadlineDate' in data) || (data.deadlineDate is string && data.deadlineDate.size() <= 30))
+        && (!('liveUrl' in data) || (data.liveUrl is string && data.liveUrl.size() <= 500))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1500))
+        && (!('sourceEnquiryId' in data) || (data.sourceEnquiryId is string && data.sourceEnquiryId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'projectId', 'clientId', 'projectTitle', 'clientName',
+          'amountInr', 'paymentMethod', 'paymentDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'clientId', 'projectTitle', 'clientName',
+          'amountInr', 'paymentMethod', 'paymentDate', 'referenceId', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.projectId is string && isValidId(data.projectId)
+        && exists(/databases/$(database)/documents/projects/$(data.projectId))
+        && data.clientId is string && isValidId(data.clientId)
+        && exists(/databases/$(database)/documents/clients/$(data.clientId))
+        && data.projectTitle is string && data.projectTitle.size() >= 2 && data.projectTitle.size() <= 120
+        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 120
+        && data.amountInr is int && data.amountInr >= 1 && data.amountInr <= 100000000
+        && data.paymentMethod is string && data.paymentMethod in ['UPI', 'Bank Transfer', 'Card', 'Cash', 'Razorpay', 'Other']
+        && data.paymentDate is string && data.paymentDate.size() >= 4 && data.paymentDate.size() <= 30
+        && (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 100))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWebsiteContent(data) {
+      return data.keys().hasAll(['updatedAt'])
+        && data.keys().hasOnly([
+          'brandName', 'tagline', 'heroGreeting', 'heroTitle', 'heroRole', 'heroSubtitle',
+          'aboutHeading', 'aboutParagraph1', 'aboutParagraph2',
+          'contactEmail', 'contactPhone', 'whatsappNumber', 'contactAddress', 'instagramUrl',
+          'seoTitle', 'seoDescription', 'testimonials', 'faqs', 'updatedAt'
+        ])
+        && (!('brandName' in data) || (data.brandName is string && data.brandName.size() <= 80))
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 80))
+        && (!('heroGreeting' in data) || (data.heroGreeting is string && data.heroGreeting.size() <= 60))
+        && (!('heroTitle' in data) || (data.heroTitle is string && data.heroTitle.size() <= 120))
+        && (!('heroRole' in data) || (data.heroRole is string && data.heroRole.size() <= 80))
+        && (!('heroSubtitle' in data) || (data.heroSubtitle is string && data.heroSubtitle.size() <= 400))
+        && (!('aboutHeading' in data) || (data.aboutHeading is string && data.aboutHeading.size() <= 120))
+        && (!('aboutParagraph1' in data) || (data.aboutParagraph1 is string && data.aboutParagraph1.size() <= 600))
+        && (!('aboutParagraph2' in data) || (data.aboutParagraph2 is string && data.aboutParagraph2.size() <= 600))
+        && (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 160))
+        && (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 30))
+        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 25))
+        && (!('contactAddress' in data) || (data.contactAddress is string && data.contactAddress.size() <= 200))
+        && (!('instagramUrl' in data) || (data.instagramUrl is string && data.instagramUrl.size() <= 300))
+        && (!('seoTitle' in data) || (data.seoTitle is string && data.seoTitle.size() <= 120))
+        && (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 300))
+        && (!('testimonials' in data) || (data.testimonials is list && data.testimonials.size() <= 20))
+        && (!('faqs' in data) || (data.faqs is list && data.faqs.size() <= 20))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSettings(data) {
+      return data.keys().hasAll([
+          'autoSaveEnabled', 'autoBackupFrequency', 'emailNotificationsEnabled', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'autoSaveEnabled', 'autoBackupFrequency', 'emailNotificationsEnabled',
+          'lastAutoBackupAt', 'updatedAt'
+        ])
+        && data.autoSaveEnabled is bool
+        && data.autoBackupFrequency is string && data.autoBackupFrequency in ['daily', 'weekly', 'manual']
+        && data.emailNotificationsEnabled is bool
+        && (!('lastAutoBackupAt' in data) || (data.lastAutoBackupAt is string && data.lastAutoBackupAt.size() <= 60))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortfolioProject(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'description', 'imageUrl',
+          'isConcept', 'featured', 'sortOrder', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'category', 'description', 'imageUrl', 'liveUrl',
+          'deliverables', 'isConcept', 'featured', 'sortOrder', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 500
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 1000
+        && (!('liveUrl' in data) || (data.liveUrl is string && data.liveUrl.size() <= 500))
+        && (!('deliverables' in data) || (data.deliverables is list && data.deliverables.size() <= 8))
+        && data.isConcept is bool
+        && data.featured is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServiceItem(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'includedFeatures', 'optionalAddons',
+          'iconKey', 'sortOrder', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'category', 'description', 'includedFeatures', 'optionalAddons',
+          'iconKey', 'sortOrder', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && (!('category' in data) || (data.category is string && data.category in ['business', 'hospitality', 'growth']))
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 400
+        && data.includedFeatures is list && data.includedFeatures.size() >= 1 && data.includedFeatures.size() <= 8
+        && data.includedFeatures[0] is string && data.includedFeatures[0].size() <= 120
+        && data.optionalAddons is list && data.optionalAddons.size() <= 6
+        && (data.optionalAddons.size() == 0 || (data.optionalAddons[0] is string && data.optionalAddons[0].size() <= 120))
+        && data.iconKey is string && data.iconKey.size() >= 2 && data.iconKey.size() <= 40
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPricingPackage(data) {
+      return data.keys().hasAll([
+          'name', 'priceInr', 'startingAt', 'audience',
+          'features', 'highlighted', 'sortOrder', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'priceInr', 'startingAt', 'isCustomPrice', 'audience',
+          'features', 'highlighted', 'sortOrder', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.priceInr is int && data.priceInr >= 10000 && data.priceInr <= 10000000
+        && data.startingAt is bool
+        && (!('isCustomPrice' in data) || data.isCustomPrice is bool)
+        && data.audience is string && data.audience.size() >= 2 && data.audience.size() <= 120
+        && data.features is list && data.features.size() >= 1 && data.features.size() <= 15
+        && data.features[0] is string && data.features[0].size() <= 120
+        && data.highlighted is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBackupSnapshot(data) {
+      return data.keys().hasAll(['label', 'trigger', 'actorEmail', 'itemCounts', 'snapshotData', 'createdAt'])
+        && data.keys().hasOnly(['label', 'trigger', 'actorEmail', 'itemCounts', 'snapshotData', 'createdAt'])
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 120
+        && data.trigger is string && data.trigger in ['auto', 'manual']
+        && data.actorEmail is string && data.actorEmail.size() <= 160
+        && data.itemCounts is map
+        && data.snapshotData is map
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['action', 'section', 'summary', 'actorEmail', 'createdAt'])
+        && data.keys().hasOnly(['action', 'section', 'summary', 'actorEmail', 'createdAt'])
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.section is string && data.section.size() >= 2 && data.section.size() <= 60
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 300
+        && data.actorEmail is string && data.actorEmail.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Collection Rules ----
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    match /enquiries/{enquiryId} {
+      allow create: if isValidId(enquiryId)
+        && isValidEnquiry(incoming())
+        && incoming().status == 'New'
+        && !('adminNotes' in incoming())
+        && !('convertedClientId' in incoming())
+        && !('convertedProjectId' in incoming())
+        && !('updatedAt' in incoming())
+        && incoming().createdAt == request.time;
+
+      allow get: if isValidId(enquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow update: if isValidId(enquiryId)
+        && isAdmin()
+        && isValidEnquiry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNotes', 'emailNotified', 'convertedClientId', 'convertedProjectId', 'updatedAt'
+        ]);
+      allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow update: if isValidId(inquiryId) && isAdmin() && isValidLegacyInquiry(incoming());
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(clientId)
+        && isAdmin()
+        && isValidClient(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(clientId)
+        && isAdmin()
+        && isValidClient(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(clientId) && isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(projectId)
+        && isAdmin()
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId)
+        && isAdmin()
+        && isValidProject(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(paymentId)
+        && isAdmin()
+        && isValidPayment(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(paymentId)
+        && isAdmin()
+        && isValidPayment(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    match /website_content/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create, update: if isValidId(docId)
+        && isAdmin()
+        && isValidWebsiteContent(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /admin_settings/{settingId} {
+      allow get: if isValidId(settingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId)
+        && isAdmin()
+        && isValidAdminSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /portfolio/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+      allow create, update: if isValidId(projectId)
+        && isAdmin()
+        && isValidPortfolioProject(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId);
+      allow list: if true;
+      allow create, update: if isValidId(serviceId)
+        && isAdmin()
+        && isValidServiceItem(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    match /pricing/{packageId} {
+      allow get: if isValidId(packageId);
+      allow list: if true;
+      allow create, update: if isValidId(packageId)
+        && isAdmin()
+        && isValidPricingPackage(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(packageId) && isAdmin();
+    }
+
+    match /backups/{backupId} {
+      allow get: if isValidId(backupId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(backupId)
+        && isAdmin()
+        && isValidBackupSnapshot(incoming())
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(backupId) && isAdmin();
+    }
+
+    match /admin_activity_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(adminId)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+  }
+}

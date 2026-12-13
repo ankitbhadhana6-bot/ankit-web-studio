@@ -1,0 +1,350 @@
+{
+  "entities": {
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "Customer website development enquiry submitted from the public enquiry form.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 25,
+          "pattern": "^[0-9+\\-\\s()]{7,25}$"
+        },
+        "websiteType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "requiredServices": {
+          "type": "array",
+          "description": "Selected required services (1 to 12 items)."
+        },
+        "budget": {
+          "type": "string",
+          "enum": [
+            "₹10,000 – ₹15,000",
+            "₹15,000 – ₹25,000",
+            "₹25,000 – ₹50,000",
+            "₹50,000+"
+          ]
+        },
+        "projectDetails": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Contacted", "In Discussion", "Completed", "Converted", "Rejected"]
+        },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "emailNotified": { "type": "boolean" },
+        "convertedClientId": { "type": "string", "maxLength": 128 },
+        "convertedProjectId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fullName",
+        "businessName",
+        "email",
+        "phone",
+        "websiteType",
+        "requiredServices",
+        "budget",
+        "projectDetails",
+        "status",
+        "createdAt"
+      ]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Verified studio client record converted from an enquiry or created directly in Admin CRM.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 25,
+          "pattern": "^[0-9+\\-\\s()]{7,25}$"
+        },
+        "city": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "sourceEnquiryId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fullName",
+        "businessName",
+        "email",
+        "phone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Client website development project tracked across lifecycle statuses and billing milestones.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "websiteType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": {
+          "type": "string",
+          "enum": ["Confirmed", "Active", "Completed", "Cancelled"]
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["Discovery", "Planning", "Design", "Development", "Testing", "Launched"]
+        },
+        "agreedAmountInr": { "type": "integer" },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "deadlineDate": { "type": "string", "maxLength": 30 },
+        "liveUrl": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "sourceEnquiryId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientId",
+        "clientName",
+        "businessName",
+        "title",
+        "websiteType",
+        "status",
+        "stage",
+        "agreedAmountInr",
+        "startDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Real client payment entry recorded against a studio project.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "amountInr": { "type": "integer" },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["UPI", "Bank Transfer", "Card", "Cash", "Razorpay", "Other"]
+        },
+        "paymentDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "referenceId": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId",
+        "clientId",
+        "projectTitle",
+        "clientName",
+        "amountInr",
+        "paymentMethod",
+        "paymentDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WebsiteContent": {
+      "title": "WebsiteContent",
+      "description": "CMS-editable headings, descriptions, contact details, SEO metadata, testimonials, and FAQs.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 80 },
+        "heroGreeting": { "type": "string", "maxLength": 60 },
+        "heroTitle": { "type": "string", "maxLength": 120 },
+        "heroRole": { "type": "string", "maxLength": 80 },
+        "heroSubtitle": { "type": "string", "maxLength": 400 },
+        "aboutHeading": { "type": "string", "maxLength": 120 },
+        "aboutParagraph1": { "type": "string", "maxLength": 600 },
+        "aboutParagraph2": { "type": "string", "maxLength": 600 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "contactPhone": { "type": "string", "maxLength": 30 },
+        "whatsappNumber": { "type": "string", "maxLength": 25 },
+        "contactAddress": { "type": "string", "maxLength": 200 },
+        "instagramUrl": { "type": "string", "maxLength": 300 },
+        "seoTitle": { "type": "string", "maxLength": 120 },
+        "seoDescription": { "type": "string", "maxLength": 300 },
+        "testimonials": { "type": "array" },
+        "faqs": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
+    },
+    "AdminSettings": {
+      "title": "AdminSettings",
+      "description": "Private studio operational preferences and backup schedule settings.",
+      "type": "object",
+      "properties": {
+        "autoSaveEnabled": { "type": "boolean" },
+        "autoBackupFrequency": { "type": "string", "enum": ["daily", "weekly", "manual"] },
+        "emailNotificationsEnabled": { "type": "boolean" },
+        "lastAutoBackupAt": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["autoSaveEnabled", "autoBackupFrequency", "emailNotificationsEnabled", "updatedAt"]
+    },
+    "PortfolioProject": {
+      "title": "PortfolioProject",
+      "description": "Agency portfolio project or labeled concept showcase.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "liveUrl": { "type": "string", "maxLength": 500 },
+        "deliverables": { "type": "array" },
+        "isConcept": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "description", "imageUrl", "isConcept", "featured", "sortOrder", "updatedAt"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Agency service card configuration.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["business", "hospitality", "growth"] },
+        "description": { "type": "string", "minLength": 10, "maxLength": 400 },
+        "includedFeatures": { "type": "array" },
+        "optionalAddons": { "type": "array" },
+        "iconKey": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "sortOrder": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "includedFeatures", "optionalAddons", "iconKey", "sortOrder", "updatedAt"]
+    },
+    "PricingPackage": {
+      "title": "PricingPackage",
+      "description": "INR pricing package (>= ₹10,000).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "priceInr": { "type": "integer" },
+        "startingAt": { "type": "boolean" },
+        "isCustomPrice": { "type": "boolean" },
+        "audience": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "features": { "type": "array" },
+        "highlighted": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "priceInr", "startingAt", "audience", "features", "highlighted", "sortOrder", "updatedAt"]
+    },
+    "BackupSnapshot": {
+      "title": "BackupSnapshot",
+      "description": "Immutable point-in-time snapshot of website content, portfolio, services, pricing, and settings.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "trigger": { "type": "string", "enum": ["auto", "manual"] },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "itemCounts": { "type": "object" },
+        "snapshotData": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "trigger", "actorEmail", "itemCounts", "snapshotData", "createdAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Immutable admin audit log entry.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "section": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "section", "summary", "actorEmail", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Customer website enquiries. Public create with strict schema validation; admin-only read/update/delete."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Studio client CRM records. Strictly admin-only read and write."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Active, confirmed, completed, and cancelled client website projects. Strictly admin-only read and write."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Client payment receipts linked to projects and clients. Strictly admin-only read and write."
+    },
+    "/website_content/{docId}": {
+      "schema": { "$ref": "#/entities/WebsiteContent" },
+      "description": "Live CMS website copy, headings, testimonials, FAQs, contact details, and SEO settings. Public read; admin-only write."
+    },
+    "/admin_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSettings" },
+      "description": "Private admin operational and backup schedule settings. Admin-only access."
+    },
+    "/portfolio/{projectId}": {
+      "schema": { "$ref": "#/entities/PortfolioProject" },
+      "description": "Portfolio projects and concept showcases. Public read; admin-only write."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceItem" },
+      "description": "Studio services. Public read; admin-only write."
+    },
+    "/pricing/{packageId}": {
+      "schema": { "$ref": "#/entities/PricingPackage" },
+      "description": "INR pricing tiers (>= ₹10,000). Public read; admin-only write."
+    },
+    "/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupSnapshot" },
+      "description": "Point-in-time configuration and CMS backups. Admin-only create/read/delete."
+    },
+    "/admin_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Immutable admin activity audit logs. Admin-only create/read."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "RBAC admin registry. Admin-only access."
+    }
+  }
+}
